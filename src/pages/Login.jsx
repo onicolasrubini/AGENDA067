@@ -7,10 +7,10 @@ function Login() {
 
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
-  const [perfil, setPerfil] = useState("organizador");
   const [erro, setErro] = useState("");
+  const [carregando, setCarregando] = useState(false);
 
-  function handleLogin(event) {
+  async function handleLogin(event) {
     event.preventDefault();
 
     if (!email.trim() || !senha.trim()) {
@@ -19,8 +19,57 @@ function Login() {
     }
 
     setErro("");
+    setCarregando(true);
 
-    navigate(`/painel/${perfil}`);
+    try {
+      const resposta = await fetch("http://localhost:3001/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          senha,
+        }),
+      });
+
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        throw new Error(dados.mensagem || "E-mail ou senha incorretos.");
+      }
+
+      const usuario = dados.usuario || dados.user;
+
+      if (!dados.token || !usuario) {
+        throw new Error("O servidor retornou uma resposta inesperada.");
+      }
+
+      const rotas = {
+        organizador: "/painel/organizador",
+        curador: "/painel/curador",
+        admin: "/painel/admin",
+      };
+
+      const rota = rotas[usuario.perfil];
+
+      if (!rota) {
+        throw new Error("Perfil de usuário não reconhecido.");
+      }
+
+      localStorage.setItem("agenda067_token", dados.token);
+      localStorage.setItem("agenda067_usuario", JSON.stringify(usuario));
+
+      navigate(rota);
+    } catch (erro) {
+      setErro(
+        erro.message === "Failed to fetch"
+          ? "Não foi possível conectar ao servidor. Verifique se o backend está ligado."
+          : erro.message
+      );
+    } finally {
+      setCarregando(false);
+    }
   }
 
   return (
@@ -73,22 +122,6 @@ function Login() {
               />
             </div>
 
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Entrar como
-              </label>
-
-              <select
-                value={perfil}
-                onChange={(event) => setPerfil(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-200"
-              >
-                <option value="organizador">Organizador</option>
-                <option value="curador">Curador</option>
-                <option value="admin">Administrador</option>
-              </select>
-            </div>
-
             {erro && (
               <p className="text-sm font-medium text-red-600">
                 {erro}
@@ -97,14 +130,15 @@ function Login() {
 
             <button
               type="submit"
-              className="w-full rounded-lg bg-purple-600 p-3 font-semibold text-white transition hover:bg-purple-700"
+              disabled={carregando}
+              className="w-full rounded-lg bg-purple-600 p-3 font-semibold text-white transition hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Entrar
+              {carregando ? "Entrando..." : "Entrar"}
             </button>
           </form>
 
           <p className="mt-6 text-center text-xs text-slate-500">
-            Acesso demonstrativo para apresentação do projeto.
+            Acesse com os dados da sua conta cadastrada.
           </p>
         </div>
       </div>

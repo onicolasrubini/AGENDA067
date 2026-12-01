@@ -1,35 +1,111 @@
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { obterEventos } from "../../data/eventos.js";
+import { Link, useNavigate } from "react-router-dom";
 
 function PainelOrganizador() {
+  const navigate = useNavigate();
+
   const [eventos, setEventos] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
 
   useEffect(() => {
-    setEventos(obterEventos());
-  }, []);
+    async function carregarEventos() {
+      const token = localStorage.getItem("agenda067_token");
+
+      if (!token) {
+        navigate("/login");
+        return;
+      }
+
+      try {
+        const resposta = await fetch(
+          "http://localhost:3001/api/eventos/meus",
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        const dados = await resposta.json();
+
+        if (!resposta.ok) {
+          throw new Error(
+            dados.mensagem || "Não foi possível carregar seus eventos."
+          );
+        }
+
+        setEventos(
+          Array.isArray(dados)
+            ? dados
+            : Array.isArray(dados.eventos)
+              ? dados.eventos
+              : []
+        );
+      } catch (erro) {
+        setErro(
+          erro.message === "Failed to fetch"
+            ? "Não foi possível conectar ao servidor."
+            : erro.message
+        );
+      } finally {
+        setCarregando(false);
+      }
+    }
+
+    carregarEventos();
+  }, [navigate]);
+
+  function sair() {
+    localStorage.removeItem("agenda067_token");
+    localStorage.removeItem("agenda067_usuario");
+    navigate("/login");
+  }
 
   const total = eventos.length;
 
   const aprovados = eventos.filter(
-    (evento) => evento.status === "Aprovado"
+    (evento) => evento.status?.toLowerCase() === "aprovado"
   ).length;
 
   const pendentes = eventos.filter(
-    (evento) => evento.status === "Pendente"
+    (evento) => evento.status?.toLowerCase() === "pendente"
   ).length;
 
+  function nomeStatus(status) {
+    const statusFormatado = status?.toLowerCase();
+
+    if (statusFormatado === "aprovado") return "Aprovado";
+    if (statusFormatado === "pendente") return "Pendente";
+    if (statusFormatado === "rejeitado") return "Rejeitado";
+
+    return status || "Não informado";
+  }
+
   function corStatus(status) {
-    if (status === "Aprovado") {
+    const statusFormatado = status?.toLowerCase();
+
+    if (statusFormatado === "aprovado") {
       return "bg-green-100 text-green-700";
     }
 
-    if (status === "Pendente") {
+    if (statusFormatado === "pendente") {
       return "bg-amber-100 text-amber-700";
     }
 
     return "bg-red-100 text-red-700";
+  }
+
+  function formatarData(data) {
+    if (!data) return "Data não informada";
+
+    const dataFormatada = String(data).split("T")[0].split(" ")[0];
+    const partes = dataFormatada.split("-");
+
+    if (partes.length !== 3) return dataFormatada;
+
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
   }
 
   return (
@@ -40,12 +116,12 @@ function PainelOrganizador() {
             AGENDA<span className="text-purple-600">067</span>
           </Link>
 
-          <Link
-            to="/login"
+          <button
+            onClick={sair}
             className="text-sm font-semibold text-slate-600 transition hover:text-purple-600"
           >
             Sair
-          </Link>
+          </button>
         </div>
       </header>
 
@@ -107,7 +183,15 @@ function PainelOrganizador() {
             </p>
           </div>
 
-          {eventos.length === 0 ? (
+          {carregando ? (
+            <div className="px-5 py-12 text-center text-sm text-slate-500">
+              Carregando seus eventos...
+            </div>
+          ) : erro ? (
+            <div className="px-5 py-12 text-center">
+              <p className="font-medium text-red-600">{erro}</p>
+            </div>
+          ) : eventos.length === 0 ? (
             <div className="px-5 py-12 text-center">
               <p className="font-semibold text-slate-700">
                 Você ainda não cadastrou eventos.
@@ -129,7 +213,11 @@ function PainelOrganizador() {
                     </h3>
 
                     <p className="mt-1 text-sm text-slate-500">
-                      {evento.categoria} · {evento.data} · {evento.local}
+                      {evento.categoria ||
+                        evento.categoria_nome ||
+                        "Categoria não informada"}{" "}
+                      · {formatarData(evento.data_inicio || evento.inicio)} ·{" "}
+                      {evento.local}
                     </p>
                   </div>
 
@@ -138,7 +226,7 @@ function PainelOrganizador() {
                       evento.status
                     )}`}
                   >
-                    {evento.status}
+                    {nomeStatus(evento.status)}
                   </span>
                 </article>
               ))}
